@@ -35,3 +35,5 @@ build/
 *.pt
 *.pth
 *.onnx
+.env
+gee-key.json
