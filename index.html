@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CropLens — Farm Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --soil:#1e1409;--bark:#4a2f1a;--moss:#3d5a2e;--sage:#6a8f50;
+    --hay:#c9a84c;--cream:#f5f0e8;--mist:#eae7df;--parchment:#faf7f0;
+    --rust:#c45c2e;--sky:#4a90d9;--panel-w:440px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'Instrument Sans',sans-serif;color:var(--soil);height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:.9rem 1.5rem;background:var(--soil);color:var(--cream);z-index:1000;flex-shrink:0;gap:1rem;}
+  .logo{display:flex;align-items:center;gap:.6rem;}
+  .logo-icon{width:32px;height:32px;background:var(--moss);border-radius:7px;display:grid;place-items:center;font-size:1.1rem;}
+  .logo-text{font-family:'DM Serif Display',serif;font-size:1.25rem;color:var(--cream);letter-spacing:-.02em;}
+  .logo-text span{color:var(--sage);}
+  .header-right{display:flex;gap:.6rem;align-items:center;}
+  .header-tag{font-family:'DM Mono',monospace;font-size:.65rem;color:var(--sage);background:rgba(106,143,80,.15);padding:.25rem .7rem;border-radius:20px;border:1px solid rgba(106,143,80,.25);letter-spacing:.05em;text-transform:uppercase;}
+  .s2-badge{font-family:'DM Mono',monospace;font-size:.65rem;color:#7ab8e8;background:rgba(74,144,217,.12);padding:.25rem .7rem;border-radius:20px;border:1px solid rgba(74,144,217,.2);}
+  .app-body{flex:1;display:flex;overflow:hidden;position:relative;}
+  #map{flex:1;height:100%;z-index:1;cursor:crosshair;}
+  .map-hint{position:absolute;bottom:2rem;left:50%;transform:translateX(-50%);background:rgba(30,20,9,.85);color:var(--cream);padding:.6rem 1.2rem;border-radius:30px;font-size:.8rem;font-family:'DM Mono',monospace;z-index:500;pointer-events:none;backdrop-filter:blur(6px);white-space:nowrap;transition:opacity .4s;}
+  .map-hint.hidden{opacity:0;}
+  .layer-switcher{position:absolute;top:1rem;left:1rem;z-index:500;display:flex;flex-direction:column;gap:.4rem;}
+  .layer-btn{padding:.4rem .75rem;background:white;border:1px solid rgba(44,26,14,.15);border-radius:7px;font-family:'DM Mono',monospace;font-size:.7rem;cursor:pointer;color:var(--bark);transition:all .15s;box-shadow:0 2px 8px rgba(0,0,0,.12);}
+  .layer-btn.active{background:var(--moss);color:white;border-color:var(--moss);}
+  .side-panel{width:var(--panel-w);height:100%;background:var(--parchment);border-left:1px solid rgba(44,26,14,.1);display:flex;flex-direction:column;overflow:hidden;z-index:200;flex-shrink:0;}
+  .coords-bar{padding:.7rem 1.2rem;background:white;border-bottom:1px solid rgba(44,26,14,.08);display:none;align-items:center;justify-content:space-between;gap:.5rem;flex-shrink:0;}
+  .coords-bar.show{display:flex;}
+  .coords-val{font-family:'DM Mono',monospace;font-size:.72rem;color:var(--bark);}
+  .analyze-btn{padding:.45rem 1rem;background:var(--moss);color:white;border:none;border-radius:7px;font-family:'Instrument Sans',sans-serif;font-size:.82rem;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;display:flex;align-items:center;gap:.4rem;}
+  .analyze-btn:hover{background:#4a6e38;}
+  .analyze-btn:disabled{opacity:.5;cursor:not-allowed;}
+  .panel-idle,.panel-loading,.panel-report{flex:1;overflow-y:auto;padding:1.5rem;display:none;flex-direction:column;}
+  .panel-idle.show,.panel-loading.show,.panel-report.show{display:flex;}
+  .idle-hero{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.2rem;}
+  .idle-title{font-family:'DM Serif Display',serif;font-size:1.8rem;line-height:1.15;letter-spacing:-.02em;color:var(--soil);}
+  .idle-title em{color:var(--moss);font-style:italic;}
+  .idle-body{font-size:.85rem;color:var(--bark);opacity:.7;line-height:1.6;}
+  .idle-steps{display:flex;flex-direction:column;gap:.6rem;}
+  .idle-step{display:flex;align-items:flex-start;gap:.75rem;padding:.85rem;background:white;border:1px solid rgba(44,26,14,.08);border-radius:10px;}
+  .step-num{width:22px;height:22px;border-radius:50%;background:var(--moss);color:white;display:grid;place-items:center;font-size:.68rem;font-weight:700;flex-shrink:0;font-family:'DM Mono',monospace;}
+  .step-text{font-size:.8rem;color:var(--bark);line-height:1.45;}
+  .step-text strong{color:var(--soil);display:block;margin-bottom:.1rem;}
+  .s2-info-card{background:rgba(74,144,217,.06);border:1px solid rgba(74,144,217,.2);border-radius:10px;padding:.85rem 1rem;font-size:.78rem;color:var(--bark);line-height:1.5;}
+  .s2-info-card strong{color:var(--sky);}
+  .panel-loading{justify-content:center;align-items:center;text-align:center;gap:1rem;}
+  .spinner{width:44px;height:44px;border:3px solid var(--mist);border-top-color:var(--moss);border-radius:50%;animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .loading-title{font-family:'DM Serif Display',serif;font-size:1.2rem;color:var(--soil);}
+  .loading-steps{display:flex;flex-direction:column;gap:.4rem;margin-top:.5rem;}
+  .loading-step{font-family:'DM Mono',monospace;font-size:.7rem;color:var(--bark);opacity:.35;transition:opacity .3s;}
+  .loading-step.active{opacity:1;color:var(--moss);}
+  .panel-report{gap:1rem;}
+  .report-top{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:1rem;border-bottom:1px solid rgba(44,26,14,.1);}
+  .r-crop-name{font-family:'DM Serif Display',serif;font-size:1.5rem;color:var(--soil);letter-spacing:-.02em;line-height:1.2;}
+  .r-meta{font-family:'DM Mono',monospace;font-size:.62rem;color:var(--bark);opacity:.5;margin-top:.2rem;}
+  .conf-badge{font-family:'DM Mono',monospace;font-size:.68rem;padding:.25rem .6rem;border-radius:20px;white-space:nowrap;margin-top:.25rem;}
+  .conf-high{background:rgba(61,90,46,.1);color:var(--moss);border:1px solid rgba(61,90,46,.2);}
+  .conf-medium{background:rgba(201,168,76,.12);color:#8a6e1a;border:1px solid rgba(201,168,76,.25);}
+  .conf-low{background:rgba(196,92,46,.1);color:var(--rust);border:1px solid rgba(196,92,46,.2);}
+  .s2-thumb{width:100%;border-radius:10px;overflow:hidden;border:1px solid rgba(44,26,14,.1);position:relative;}
+  .s2-thumb img{width:100%;max-height:160px;object-fit:cover;display:block;}
+  .s2-thumb-label{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(30,20,9,.8));padding:.8rem .7rem .5rem;font-family:'DM Mono',monospace;font-size:.65rem;color:var(--cream);}
+  .stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;}
+  .stat-box{background:white;border:1px solid rgba(44,26,14,.08);border-radius:10px;padding:.85rem .9rem;box-shadow:0 1px 6px rgba(44,26,14,.04);}
+  .stat-lbl{font-family:'DM Mono',monospace;font-size:.6rem;text-transform:uppercase;letter-spacing:.07em;color:var(--bark);opacity:.5;margin-bottom:.35rem;}
+  .stat-val{font-family:'DM Serif Display',serif;font-size:1.4rem;color:var(--soil);line-height:1;}
+  .stat-hint{font-size:.68rem;color:var(--bark);opacity:.55;margin-top:.15rem;}
+  .index-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;}
+  .index-card{background:white;border:1px solid rgba(44,26,14,.08);border-radius:10px;padding:.75rem;text-align:center;box-shadow:0 1px 6px rgba(44,26,14,.04);}
+  .index-name{font-family:'DM Mono',monospace;font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;color:var(--bark);opacity:.5;margin-bottom:.3rem;}
+  .index-val{font-family:'DM Serif Display',serif;font-size:1.15rem;color:var(--soil);}
+  .index-bar-track{height:4px;background:var(--mist);border-radius:2px;margin-top:.4rem;overflow:hidden;}
+  .index-bar-fill{height:100%;border-radius:2px;transition:width .8s ease;}
+  .chart-wrap{background:white;border:1px solid rgba(44,26,14,.08);border-radius:10px;padding:1rem;box-shadow:0 1px 6px rgba(44,26,14,.04);}
+  .chart-tabs{display:flex;gap:.4rem;margin-bottom:.8rem;flex-wrap:wrap;}
+  .chart-tab{padding:.25rem .6rem;border:1px solid rgba(44,26,14,.15);border-radius:5px;font-family:'DM Mono',monospace;font-size:.65rem;cursor:pointer;color:var(--bark);background:transparent;transition:all .15s;}
+  .chart-tab.active{background:var(--moss);color:white;border-color:var(--moss);}
+  canvas{max-height:160px;}
+  .growth-wrap{background:white;border:1px solid rgba(44,26,14,.08);border-radius:10px;padding:1rem;box-shadow:0 1px 6px rgba(44,26,14,.04);}
+  .stage-row{display:flex;align-items:center;gap:.75rem;margin-bottom:.6rem;}
+  .stage-row:last-child{margin-bottom:0;}
+  .stage-name{font-size:.75rem;color:var(--bark);width:90px;flex-shrink:0;}
+  .stage-track{flex:1;height:7px;background:var(--mist);border-radius:4px;overflow:hidden;}
+  .stage-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--sage),var(--moss));}
+  .stage-pct{font-family:'DM Mono',monospace;font-size:.65rem;color:var(--bark);opacity:.55;width:28px;text-align:right;}
+  .stress-flags{display:flex;flex-wrap:wrap;gap:.4rem;}
+  .stress-flag{font-family:'DM Mono',monospace;font-size:.68rem;padding:.2rem .6rem;background:rgba(196,92,46,.08);color:var(--rust);border:1px solid rgba(196,92,46,.2);border-radius:12px;}
+  .insights-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;}
+  .insight-card{background:white;border:1px solid rgba(44,26,14,.08);border-radius:10px;padding:.9rem;box-shadow:0 1px 6px rgba(44,26,14,.04);}
+  .i-icon{font-size:1.1rem;margin-bottom:.3rem;display:block;}
+  .i-title{font-weight:600;font-size:.76rem;color:var(--soil);margin-bottom:.2rem;}
+  .i-body{font-size:.72rem;color:var(--bark);line-height:1.5;opacity:.75;}
+  .full-analysis{background:var(--soil);color:var(--cream);border-radius:10px;padding:1.1rem;font-family:'DM Mono',monospace;font-size:.72rem;line-height:1.75;white-space:pre-wrap;}
+  .sec-label{font-family:'DM Mono',monospace;font-size:.65rem;text-transform:uppercase;letter-spacing:.08em;color:var(--bark);opacity:.45;}
+  .reset-btn{display:inline-flex;align-items:center;gap:.3rem;padding:.5rem 1rem;border:1.5px solid rgba(44,26,14,.15);background:transparent;border-radius:7px;cursor:pointer;font-family:'Instrument Sans',sans-serif;font-size:.8rem;color:var(--bark);transition:all .15s;align-self:flex-start;}
+  .reset-btn:hover{background:var(--mist);}
+  .error-box{background:rgba(196,92,46,.06);border:1px solid rgba(196,92,46,.25);border-radius:10px;padding:1rem;font-size:.82rem;color:var(--rust);display:none;margin:1rem 1.5rem;}
+  .error-box.show{display:block;}
+  .data-note{font-family:'DM Mono',monospace;font-size:.65rem;color:var(--bark);opacity:.45;text-align:center;padding:.5rem 0 0;}
+  @media(max-width:700px){:root{--panel-w:100vw;}.app-body{flex-direction:column;}#map{height:40vh;flex:none;}.side-panel{width:100%;height:60vh;border-left:none;border-top:1px solid rgba(44,26,14,.1);}.index-grid{grid-template-columns:repeat(2,1fr);}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌾</div>
+    <div class="logo-text">Crop<span>Lens</span></div>
+  </div>
+  <div class="header-right">
+    <div class="s2-badge">🛰 Sentinel-2</div>
+    <div class="header-tag">GEE · Claude AI</div>
+  </div>
+</header>
+
+<div class="app-body">
+  <div id="map"></div>
+  <div class="map-hint" id="mapHint">🖱 Click any field to analyze with Sentinel-2</div>
+  <div class="layer-switcher">
+    <button class="layer-btn active" onclick="switchLayer('satellite')" id="btn-satellite">🛰 Satellite</button>
+    <button class="layer-btn" onclick="switchLayer('streets')" id="btn-streets">🗺 Streets</button>
+    <button class="layer-btn" onclick="switchLayer('topo')" id="btn-topo">⛰ Topo</button>
+  </div>
+
+  <div class="side-panel">
+    <div class="coords-bar" id="coordsBar">
+      <div class="coords-val" id="coordsVal">—</div>
+      <button class="analyze-btn" id="analyzeBtn" onclick="runAnalysis()">🛰 Analyze with S2</button>
+    </div>
+    <div class="error-box" id="errorBox"></div>
+
+    <!-- IDLE -->
+    <div class="panel-idle show" id="panelIdle">
+      <div class="idle-hero">
+        <div class="idle-title">Real satellite.<br><em>Real crop data.</em></div>
+        <div class="idle-body">Powered by Sentinel-2 multispectral imagery via Google Earth Engine. 10m resolution, 5-day revisit cycle.</div>
+        <div class="idle-steps">
+          <div class="idle-step"><div class="step-num">1</div><div class="step-text"><strong>Click any field on the map</strong>We buffer a 500m radius around your pin automatically.</div></div>
+          <div class="idle-step"><div class="step-num">2</div><div class="step-text"><strong>GEE fetches 90 days of Sentinel-2</strong>Cloud-masked images compute NDVI, EVI, NDWI and LAI.</div></div>
+          <div class="idle-step"><div class="step-num">3</div><div class="step-text"><strong>Claude interprets the time series</strong>Crop ID, growth stage, yield estimate and field recommendations.</div></div>
+        </div>
+        <div class="s2-info-card"><strong>📡 Sentinel-2 bands used:</strong><br>B2 Blue · B3 Green · B4 Red · B8 NIR · B11 SWIR<br>Cloud-masked · 20m resolution · 5-day revisit</div>
+      </div>
+    </div>
+
+    <!-- LOADING -->
+    <div class="panel-loading" id="panelLoading">
+      <div class="spinner"></div>
+      <div class="loading-title">Querying Earth Engine…</div>
+      <div class="loading-steps">
+        <div class="loading-step active" id="lstep1">① Filtering Sentinel-2 collection</div>
+        <div class="loading-step" id="lstep2">② Masking clouds · computing indices</div>
+        <div class="loading-step" id="lstep3">③ Extracting 90-day time series</div>
+        <div class="loading-step" id="lstep4">④ Claude analyzing vegetation data</div>
+      </div>
+    </div>
+
+    <!-- REPORT -->
+    <div class="panel-report" id="panelReport">
+      <button class="reset-btn" onclick="resetAll()">← New analysis</button>
+      <div class="report-top">
+        <div>
+          <div class="r-crop-name" id="rCropName">—</div>
+          <div class="r-meta" id="rMeta">—</div>
+        </div>
+        <div class="conf-badge conf-high" id="rConf">✓ High</div>
+      </div>
+      <div class="s2-thumb" id="s2ThumbWrap" style="display:none">
+        <img id="s2ThumbImg" src="" alt="Sentinel-2 true colour">
+        <div class="s2-thumb-label" id="s2ThumbLabel">Sentinel-2 true colour</div>
+      </div>
+      <div class="sec-label">Latest Sentinel-2 Indices</div>
+      <div class="index-grid" id="indexGrid"></div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-lbl">Stage</div><div class="stat-val" id="rStage" style="font-size:.9rem;margin-top:.1rem">—</div><div class="stat-hint">current phase</div></div>
+        <div class="stat-box"><div class="stat-lbl">Days Left</div><div class="stat-val" id="rDays">—</div><div class="stat-hint">to harvest</div></div>
+        <div class="stat-box"><div class="stat-lbl">Yield Est.</div><div class="stat-val" id="rYield" style="font-size:1rem;margin-top:.1rem">—</div><div class="stat-hint" id="rYieldRange">—</div></div>
+      </div>
+      <div class="sec-label">90-Day Time Series</div>
+      <div class="chart-wrap">
+        <div class="chart-tabs">
+          <button class="chart-tab active" onclick="showChart('NDVI')">NDVI</button>
+          <button class="chart-tab" onclick="showChart('EVI')">EVI</button>
+          <button class="chart-tab" onclick="showChart('NDWI')">NDWI</button>
+          <button class="chart-tab" onclick="showChart('LAI')">LAI</button>
+          <button class="chart-tab" onclick="showChart('ALL')">All</button>
+        </div>
+        <canvas id="tsChart"></canvas>
+        <div class="data-note" id="dataNote"></div>
+      </div>
+      <div class="sec-label">Growth Progress</div>
+      <div class="growth-wrap" id="growthBars"></div>
+      <div id="stressFlagsWrap" style="display:none">
+        <div class="sec-label">⚠ Stress Flags</div>
+        <div class="stress-flags" id="stressFlags"></div>
+      </div>
+      <div class="sec-label">Field Insights</div>
+      <div class="insights-grid" id="insightsGrid"></div>
+      <div class="sec-label">Full Analysis</div>
+      <div class="full-analysis" id="rawAnalysis"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const map = L.map('map',{zoomControl:false}).setView([42.2626,-71.8023],10);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+const layers={
+  satellite:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:19}),
+  streets:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}),
+  topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{attribution:'© OpenTopoMap',maxZoom:17})
+};
+layers.satellite.addTo(map);
+function switchLayer(n){Object.values(layers).forEach(l=>map.removeLayer(l));layers[n].addTo(map);document.querySelectorAll('.layer-btn').forEach(b=>b.classList.remove('active'));document.getElementById('btn-'+n).classList.add('active');}
+const fieldIcon=L.divIcon({html:`<div style="width:28px;height:28px;background:#3d5a2e;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid white;box-shadow:0 3px 12px rgba(0,0,0,.35);display:grid;place-items:center;"><span style="transform:rotate(45deg);display:block;font-size:.75rem;">🌾</span></div>`,className:'',iconSize:[28,28],iconAnchor:[14,28]});
+let marker=null,selectedLat=null,selectedLng=null,tsData=[],tsChart=null;
+
+map.on('click',e=>{
+  selectedLat=e.latlng.lat.toFixed(5);selectedLng=e.latlng.lng.toFixed(5);
+  if(marker)map.removeLayer(marker);
+  marker=L.marker(e.latlng,{icon:fieldIcon}).addTo(map);
+  document.getElementById('coordsVal').textContent=`${selectedLat}°N, ${selectedLng}°E`;
+  document.getElementById('coordsBar').classList.add('show');
+  document.getElementById('mapHint').classList.add('hidden');
+  document.getElementById('analyzeBtn').disabled=false;
+  showPanel('idle');hideError();
+});
+
+function showPanel(n){['Idle','Loading','Report'].forEach(p=>document.getElementById('panel'+p).classList.remove('show'));document.getElementById('panel'+n[0].toUpperCase()+n.slice(1)).classList.add('show');}
+function showError(msg){const b=document.getElementById('errorBox');b.textContent='⚠ '+msg;b.classList.add('show');showPanel('idle');document.getElementById('coordsBar').classList.add('show');document.getElementById('analyzeBtn').disabled=false;}
+function hideError(){document.getElementById('errorBox').classList.remove('show');}
+
+let stepTimer=null;
+function startLoadingSteps(){
+  const steps=['lstep1','lstep2','lstep3','lstep4'];let i=0;
+  steps.forEach(s=>document.getElementById(s).classList.remove('active'));
+  document.getElementById(steps[0]).classList.add('active');
+  stepTimer=setInterval(()=>{if(i<steps.length-1){document.getElementById(steps[i]).classList.remove('active');i++;document.getElementById(steps[i]).classList.add('active');}},3500);
+}
+function stopLoadingSteps(){clearInterval(stepTimer);}
+
+async function runAnalysis(){
+  if(!selectedLat)return;
+  hideError();document.getElementById('analyzeBtn').disabled=true;
+  document.getElementById('coordsBar').classList.remove('show');
+  showPanel('loading');startLoadingSteps();
+  try{
+    const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lat:parseFloat(selectedLat),lon:parseFloat(selectedLng)})});
+    const data=await res.json();
+    stopLoadingSteps();
+    if(!res.ok){showError(data.error||'Analysis failed');return;}
+    tsData=data.timeSeries||[];
+    renderReport(data);
+  }catch(err){stopLoadingSteps();showError(err.message);}
+}
+
+function renderReport(data){
+  const d=data.analysis;
+  document.getElementById('rCropName').textContent=d.cropName+(d.cropVariety&&d.cropVariety!=='Unknown'?` · ${d.cropVariety}`:'');
+  document.getElementById('rMeta').textContent=`${selectedLat}°N, ${selectedLng}°E · ${data.imageCount} S2 images · latest ${data.latestDate}`;
+  const cb=document.getElementById('rConf');
+  cb.textContent={high:'✓ High confidence',medium:'~ Medium confidence',low:'! Low confidence'}[d.confidence]||d.confidence;
+  cb.className='conf-badge conf-'+(d.confidence||'high');
+  if(data.thumbnailUrl){document.getElementById('s2ThumbImg').src=data.thumbnailUrl;document.getElementById('s2ThumbLabel').textContent=`Sentinel-2 true colour · ${data.latestDate}`;document.getElementById('s2ThumbWrap').style.display='block';}
+  const latest=tsData.length?tsData[tsData.length-1]:{};
+  const idxDefs=[{name:'NDVI',min:-1,max:1,color:'#3d5a2e'},{name:'EVI',min:-1,max:1,color:'#6a8f50'},{name:'NDWI',min:-1,max:1,color:'#4a90d9'},{name:'LAI',min:0,max:8,color:'#c9a84c'}];
+  document.getElementById('indexGrid').innerHTML=idxDefs.map(idx=>{
+    const v=latest[idx.name]!=null?latest[idx.name].toFixed(3):'N/A';
+    const pct=latest[idx.name]!=null?Math.round(((latest[idx.name]-idx.min)/(idx.max-idx.min))*100):0;
+    return `<div class="index-card"><div class="index-name">${idx.name}</div><div class="index-val">${v}</div><div class="index-bar-track"><div class="index-bar-fill" style="width:${pct}%;background:${idx.color}"></div></div></div>`;
+  }).join('');
+  document.getElementById('rStage').textContent=d.currentStage;
+  document.getElementById('rDays').textContent=d.daysToHarvest>0?d.daysToHarvest:'N/A';
+  document.getElementById('rYield').textContent=d.yieldEstimate;
+  document.getElementById('rYieldRange').textContent=d.yieldRange;
+  buildChart('NDVI');
+  document.getElementById('growthBars').innerHTML=(d.growthStages||[]).map(s=>`<div class="stage-row"><div class="stage-name">${s.name}</div><div class="stage-track"><div class="stage-fill" style="width:${s.progress}%"></div></div><div class="stage-pct">${s.progress}%</div></div>`).join('');
+  if(d.stressFlags&&d.stressFlags.length){
+    const flags = d.stressFlags
+      .map(f => typeof f === 'string' ? f : (f.flag || f.description || f.text || JSON.stringify(f)))
+      .filter(f => f && f !== '{}');
+    if(flags.length){
+      document.getElementById('stressFlagsWrap').style.display='block';
+      document.getElementById('stressFlags').innerHTML=flags.map(f=>`<div class="stress-flag">⚠ ${f}</div>`).join('');
+    }
+  }
+  const fallbackIcons = ['🌿','💧','🌱','⚠️'];
+  document.getElementById('insightsGrid').innerHTML=(d.insights||[]).slice(0,4).map((ins,idx)=>`<div class="insight-card"><span class="i-icon">${ins.icon||fallbackIcons[idx]}</span><div class="i-title">${ins.title||''}</div><div class="i-body">${ins.body||''}</div></div>`).join('');
+  document.getElementById('rawAnalysis').textContent=d.fullAnalysis;
+  if(marker)marker.bindPopup(`<b>${d.cropName}</b><br><small>${d.currentStage} · ${d.yieldEstimate}</small>`).openPopup();
+  document.getElementById('dataNote').textContent=`${tsData.length} cloud-free observations over 90 days`;
+  showPanel('report');
+}
+
+const chartColors={NDVI:{border:'#3d5a2e',bg:'rgba(61,90,46,.12)'},EVI:{border:'#6a8f50',bg:'rgba(106,143,80,.12)'},NDWI:{border:'#4a90d9',bg:'rgba(74,144,217,.12)'},LAI:{border:'#c9a84c',bg:'rgba(201,168,76,.12)'}};
+function buildChart(metric){
+  if(tsChart)tsChart.destroy();
+  const labels=tsData.map(r=>r.date);
+  const ctx=document.getElementById('tsChart').getContext('2d');
+  const datasets=metric==='ALL'
+    ?Object.keys(chartColors).map(k=>({label:k,data:tsData.map(r=>r[k]),borderColor:chartColors[k].border,backgroundColor:'transparent',tension:.4,pointRadius:3,borderWidth:1.5}))
+    :[{label:metric,data:tsData.map(r=>r[metric]),borderColor:chartColors[metric].border,backgroundColor:chartColors[metric].bg,fill:true,tension:.4,pointRadius:3,borderWidth:2}];
+  tsChart=new Chart(ctx,{type:'line',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:metric==='ALL',labels:{font:{size:10},boxWidth:12,padding:8}}},scales:{x:{ticks:{font:{size:9},maxTicksLimit:6,color:'#8a6e4a'},grid:{display:false}},y:{ticks:{font:{size:9},color:'#8a6e4a'},grid:{color:'rgba(44,26,14,.05)'}}}}});
+  document.querySelectorAll('.chart-tab').forEach(t=>t.classList.toggle('active',t.textContent.trim()===metric));
+}
+function showChart(m){buildChart(m);}
+function resetAll(){showPanel('idle');if(selectedLat){document.getElementById('coordsVal').textContent=`${selectedLat}°N, ${selectedLng}°E`;document.getElementById('coordsBar').classList.add('show');document.getElementById('analyzeBtn').disabled=false;}}
+</script>
+</body>
+</html>
